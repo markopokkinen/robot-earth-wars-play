@@ -43,11 +43,12 @@ body{position:fixed;inset:0}
   const showErr = t => { err.style.display = 'block'; err.textContent = 'Virhe: ' + t; msg.textContent = 'Peli ei käynnistynyt.'; };
 
   // The big files are stored gzip-packed; unpack them in the browser.
-  const packed = { 'Build/WebGL.wasm': ['Build/wasm.gz.bin', 11718567], 'Build/WebGL.data': ['Build/data.gz.bin', 13330968] };
-  const got = {}, total = 11718567 + 13330968;
+  const version = '?v=ea587c90';   // changes with every build, so a phone never mixes old and new files
+  const packed = { 'Build/WebGL.wasm': ['Build/wasm.gz.bin', 11351152], 'Build/WebGL.data': ['Build/data.gz.bin', 13111714] };
+  const got = {}, total = 11351152 + 13111714;
   const realFetch = window.fetch.bind(window);
   const readBytes = async (path, key) => {
-    const r = await realFetch(path);
+    const r = await realFetch(path + version);
     if (!r.ok) throw new Error('tiedosto ' + path + ' ei latautunut (' + r.status + ')');
     const rd = r.body.getReader(), parts = [];
     got[key] = 0;
@@ -64,7 +65,7 @@ body{position:fixed;inset:0}
   };
   window.fetch = async (input, init) => {
     const url = typeof input === 'string' ? input : input.url;
-    const key = Object.keys(packed).find(k => url.endsWith(k));
+    const key = Object.keys(packed).find(k => url.includes(k));
     if (!key) return realFetch(input, init);
     if (init && init.method === 'HEAD') return new Response(null, { status: 200 });
     const body = (await readBytes(packed[key][0], key)).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -116,10 +117,7 @@ body{position:fixed;inset:0}
     document.documentElement.scrollTop = document.body.scrollTop = 0;
     // iOS can leave the visible area shifted inside the page (top cut off, gap at the bottom): follow it.
     const ox = vv ? Math.max(0, Math.round(vv.offsetLeft)) : 0, oy = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
-    // The game's UI is cut off on screens wider than 16:9, so keep the canvas at 16:9 and centre it.
-    const fw = Math.min(w, Math.round(h * 16 / 9)), left = ox + Math.round((w - fw) / 2);
-    w = fw;
-    canvas.style.left = left + 'px'; canvas.style.top = oy + 'px';
+    canvas.style.left = ox + 'px'; canvas.style.top = oy + 'px';
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
   };
   addEventListener('scroll', () => scrollTo(0, 0));
@@ -140,9 +138,9 @@ body{position:fixed;inset:0}
     setTimeout(fit, 300);
   });
   const config = {
-    dataUrl: 'Build/WebGL.data',
-    frameworkUrl: 'Build/WebGL.framework.js',
-    codeUrl: 'Build/WebGL.wasm',
+    dataUrl: 'Build/WebGL.data' + version,
+    frameworkUrl: 'Build/WebGL.framework.js' + version,
+    codeUrl: 'Build/WebGL.wasm' + version,
     streamingAssetsUrl: 'StreamingAssets',
     companyName: 'Marko',
     productName: 'Robot Earth Wars',
@@ -155,7 +153,7 @@ body{position:fixed;inset:0}
     showErr('selain on liian vanha. Päivitä Chrome tai Safari.');
   } else {
     const s = document.createElement('script');
-    s.src = 'Build/WebGL.loader.js';
+    s.src = 'Build/WebGL.loader.js' + version;
     s.onerror = () => showErr('latausskripti ei latautunut.');
     s.onload = () => {
       createUnityInstance(canvas, config, p => {
