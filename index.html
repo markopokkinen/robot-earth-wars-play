@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <title>Robot Earth Wars</title>
-<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="TemplateData/favicon.ico">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="manifest" href="manifest.json">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Robot Wars">
 <meta name="theme-color" content="#1b1f4a">
 <style>
@@ -102,6 +102,7 @@ body{position:fixed;inset:0}
 
   const canvas = document.getElementById('c');
   // Fit the canvas to the part of the screen that is really visible (iOS reports a taller frame).
+  const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const fit = () => {
     // Use the layout viewport (what the frame really is) and never let the page scroll under the game.
     let w = innerWidth, h = innerHeight;
@@ -110,11 +111,15 @@ body{position:fixed;inset:0}
     // iPhone app viewer: the frame can report more height than is visible under the top bar.
     const ios = /iPhone|iPod/.test(navigator.userAgent);
     const shortSide = Math.min(screen.width, screen.height);
-    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
     if (ios && !standalone && w > h && h > shortSide - 80) h = shortSide - 80;
     if (scrollX || scrollY) scrollTo(0, 0);
     document.documentElement.scrollTop = document.body.scrollTop = 0;
-    canvas.style.left = '0px'; canvas.style.top = '0px';
+    // iOS can leave the visible area shifted inside the page (top cut off, gap at the bottom): follow it.
+    const ox = vv ? Math.max(0, Math.round(vv.offsetLeft)) : 0, oy = vv ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+    // The game's UI is cut off on screens wider than 16:9, so keep the canvas at 16:9 and centre it.
+    const fw = Math.min(w, Math.round(h * 16 / 9)), left = ox + Math.round((w - fw) / 2);
+    w = fw;
+    canvas.style.left = left + 'px'; canvas.style.top = oy + 'px';
     canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
   };
   addEventListener('scroll', () => scrollTo(0, 0));
