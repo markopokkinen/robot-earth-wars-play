@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<title>Robot Earth Wars</title>
+<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1, user-scalable=no">
+<link rel="icon" href="TemplateData/favicon.ico">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Robot Wars">
+<meta name="theme-color" content="#1b1f4a">
+<style>
+html,body{margin:0;height:100%;background:#1b1f4a;overflow:hidden;touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+body{position:fixed;inset:0}
+#c{position:fixed;left:0;top:0;touch-action:none;width:100vw;height:100vh;height:100dvh;display:block;background:#1b1f4a}
+#fs{display:none;position:fixed;left:10px;top:50%;opacity:.7;z-index:4;width:44px;height:44px;border:0;border-radius:12px;background:#22145acc;color:#fff;font:700 22px/1 system-ui,sans-serif}
+#load{position:fixed;inset:0;display:grid;place-items:center;align-content:center;gap:18px;background:linear-gradient(#3a7bff,#9b3cff);color:#fff;font:600 17px/1.3 system-ui,sans-serif;text-align:center;padding:24px}
+#load h1{margin:0;font:900 clamp(32px,7vw,52px)/1.05 Impact,"Arial Black",system-ui,sans-serif;letter-spacing:1px;text-shadow:0 4px 0 #22145a}
+#bar{width:min(420px,80vw);height:22px;border-radius:12px;background:#22145a;padding:4px}
+#fill{height:100%;width:0;border-radius:8px;background:#ffd23a;transition:width .2s}
+#msg{opacity:.9}
+#err{display:none;max-width:560px;background:#d6224a;border-radius:12px;padding:14px;font-size:15px}
+#rot{display:none;position:fixed;inset:0;z-index:5;place-items:center;background:#1b1f4aee;color:#fff;font:700 20px/1.3 system-ui,sans-serif;text-align:center;padding:24px}
+@media (orientation:portrait) and (max-width:900px){#rot.on{display:grid}}
+</style>
+</head>
+<body>
+<canvas id="c" tabindex="-1"></canvas>
+<div id="load">
+  <h1>ROBOT EARTH WARS</h1>
+  <div id="bar"><div id="fill"></div></div>
+  <div id="msg">Ladataan peliä…</div>
+  <div id="err"></div>
+</div>
+<button id="fs" aria-label="Koko näyttö">⛶</button>
+<div id="rot">Käännä puhelin vaakatasoon<br><small>(napauta jatkaaksesi)</small></div>
+<script>
+{
+  const fill = document.getElementById('fill'), msg = document.getElementById('msg'), err = document.getElementById('err');
+  const showErr = t => { err.style.display = 'block'; err.textContent = 'Virhe: ' + t; msg.textContent = 'Peli ei käynnistynyt.'; };
+
+  // The big files are stored gzip-packed; unpack them in the browser.
+  const packed = { 'Build/WebGL.wasm': ['Build/wasm.gz.bin', 11718567], 'Build/WebGL.data': ['Build/data.gz.bin', 13330968] };
+  const got = {}, total = 11718567 + 13330968;
+  const realFetch = window.fetch.bind(window);
+  const readBytes = async (path, key) => {
+    const r = await realFetch(path);
+    if (!r.ok) throw new Error('tiedosto ' + path + ' ei latautunut (' + r.status + ')');
+    const rd = r.body.getReader(), parts = [];
+    got[key] = 0;
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      parts.push(value);
+      got[key] += value.length;
+      const p = Object.values(got).reduce((a, b) => a + b, 0) / total;
+      fill.style.width = Math.round(p * 90) + '%';
+      msg.textContent = 'Ladataan peliä… ' + Math.round(p * 100) + ' %';
+    }
+    return new Blob(parts);
+  };
+  window.fetch = async (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const key = Object.keys(packed).find(k => url.endsWith(k));
+    if (!key) return realFetch(input, init);
+    if (init && init.method === 'HEAD') return new Response(null, { status: 200 });
+    const body = (await readBytes(packed[key][0], key)).stream().pipeThrough(new DecompressionStream('gzip'));
+    const type = key.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+    return new Response(body, { status: 200, headers: { 'Content-Type': type } });
+  };
+
+  // iPhone: Web Audio is silent until a tap, and the ring/silent switch mutes it unless the page
+  // asks for "playback" audio. Track every AudioContext the game makes and wake them on each tap.
+  const contexts = [];
+  for (const name of ['AudioContext', 'webkitAudioContext']) {
+    const Orig = window[name]; if (!Orig) continue;
+    const Wrapped = function (...a) { const c = new Orig(...a); contexts.push(c); return c; };
+    Wrapped.prototype = Orig.prototype; window[name] = Wrapped;
+  }
+  // 0.1 s of silence; playing it through an <audio> element switches iOS to media playback.
+  const silent = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=');
+  silent.loop = true; silent.setAttribute('playsinline', '');
+  let unlocked = false;
+  const unlock = () => {
+    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+    for (const c of contexts) if (c.state !== 'running') c.resume().catch(() => {});
+    if (!unlocked) {
+      silent.play().then(() => { unlocked = true; }).catch(() => {});
+      for (const c of contexts) {   // a 1-sample buffer started inside the tap unlocks old iOS versions
+        try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch (e) {}
+      }
+    }
+  };
+  for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) addEventListener(ev, unlock, true);
+
+  const rot = document.getElementById('rot');
+  rot.addEventListener('click', () => rot.classList.remove('on'));
+  if (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)) rot.classList.add('on');
+
+  const canvas = document.getElementById('c');
+  // Fit the canvas to the part of the screen that is really visible (iOS reports a taller frame).
+  const fit = () => {
+    // Use the layout viewport (what the frame really is) and never let the page scroll under the game.
+    let w = innerWidth, h = innerHeight;
+    const vv = window.visualViewport;
+    if (vv) { w = Math.min(w, Math.round(vv.width)); h = Math.min(h, Math.round(vv.height)); }
+    // iPhone app viewer: the frame can report more height than is visible under the top bar.
+    const ios = /iPhone|iPod/.test(navigator.userAgent);
+    const shortSide = Math.min(screen.width, screen.height);
+    const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+    if (ios && !standalone && w > h && h > shortSide - 80) h = shortSide - 80;
+    if (scrollX || scrollY) scrollTo(0, 0);
+    document.documentElement.scrollTop = document.body.scrollTop = 0;
+    canvas.style.left = '0px'; canvas.style.top = '0px';
+    canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
+  };
+  addEventListener('scroll', () => scrollTo(0, 0));
+  document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  fit();
+  addEventListener('resize', fit);
+  addEventListener('orientationchange', () => setTimeout(fit, 300));
+  if (window.visualViewport) { visualViewport.addEventListener('resize', fit); visualViewport.addEventListener('scroll', fit); }
+  setInterval(fit, 500);
+  const fs = document.getElementById('fs');
+  const root = document.documentElement;
+  if (document.fullscreenEnabled || document.webkitFullscreenEnabled) fs.style.display = 'block';
+  fs.addEventListener('click', async () => {
+    try {
+      if (document.fullscreenElement || document.webkitFullscreenElement) await (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      else await (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+    } catch (e) { fs.style.display = 'none'; }
+    setTimeout(fit, 300);
+  });
+  const config = {
+    dataUrl: 'Build/WebGL.data',
+    frameworkUrl: 'Build/WebGL.framework.js',
+    codeUrl: 'Build/WebGL.wasm',
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: 'Marko',
+    productName: 'Robot Earth Wars',
+    productVersion: '1.0',
+    showBanner: (t, type) => { if (type === 'error') showErr(t); }
+  };
+  if (window.devicePixelRatio > 2) config.devicePixelRatio = 2;
+
+  if (typeof DecompressionStream === 'undefined') {
+    showErr('selain on liian vanha. Päivitä Chrome tai Safari.');
+  } else {
+    const s = document.createElement('script');
+    s.src = 'Build/WebGL.loader.js';
+    s.onerror = () => showErr('latausskripti ei latautunut.');
+    s.onload = () => {
+      createUnityInstance(canvas, config, p => {
+        if (p >= 0.9) { fill.style.width = '100%'; msg.textContent = 'Käynnistetään…'; }
+      }).then(() => {
+        document.getElementById('load').style.display = 'none';
+      }).catch(e => showErr(String(e)));
+    };
+    document.body.appendChild(s);
+  }
+}
+</script>
+</body>
+</html>
