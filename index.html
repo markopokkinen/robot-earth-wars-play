@@ -43,9 +43,9 @@ body{position:fixed;inset:0}
   const showErr = t => { err.style.display = 'block'; err.textContent = 'Virhe: ' + t; msg.textContent = 'Peli ei käynnistynyt.'; };
 
   // The big files are stored gzip-packed; unpack them in the browser.
-  const version = '?v=803eca91';   // changes with every build, so a phone never mixes old and new files
-  const packed = { 'Build/WebGL.wasm': ['Build/wasm.gz.bin', 11463337], 'Build/WebGL.data': ['Build/data.gz.bin', 13130525] };
-  const got = {}, total = 11463337 + 13130525;
+  const version = '?v=2f57f4d3';   // changes with every build, so a phone never mixes old and new files
+  const packed = { 'Build/WebGL.wasm': ['Build/wasm.gz.bin', 11473627], 'Build/WebGL.data': ['Build/data.gz.bin', 13132272] };
+  const got = {}, total = 11473627 + 13132272;
   const realFetch = window.fetch.bind(window);
   const readBytes = async (path, key) => {
     const r = await realFetch(path + version);
